@@ -63,3 +63,94 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Modern PHP is a different language than 2005 PHP — Laravel exists because PHP evolved enough to support it.
+
+## Episode 02 — Is Laravel Too Magical?
+
+- **Laravel's "magic" comes from PHP's metaprogramming hooks `__call` and `__callStatic`, which let a class intercept calls to methods that don't exist.**
+  ```php
+  class MagicDemo
+  {
+      public function __call(string $method, array $args): string
+      {
+          return "Instance call to {$method} with " . json_encode($args);
+      }
+
+      public static function __callStatic(string $method, array $args): string
+      {
+          return "Static call to {$method} with " . json_encode($args);
+      }
+  }
+  ```
+
+- **Use `__call` for instance calls and `__callStatic` for static calls — same dispatch pattern, different hook.**
+  ```php
+  $demo = new MagicDemo();
+  $demo->anyMethod('arg1', 'arg2');            // instance call
+  MagicDemo::anyStaticMethod('argA', 'argB');  // static call
+  ```
+
+- **A Facade is a proxy that uses `__callStatic` to forward static-looking calls to a real service instance resolved from the container.**
+  ```php
+  class Cache extends Facade
+  {
+      protected static function getFacadeAccessor(): string
+      {
+          return 'cache';
+      }
+  }
+  ```
+
+- **`getFacadeAccessor()` returns a container key; the parent `Facade` class resolves it and calls the method on that instance.**
+  ```php
+  // Simplified from Illuminate\Support\Facades\Facade::__callStatic
+  $instance = static::getFacadeRoot();     // resolves 'cache' from the container
+  return $instance->{$method}(...$args);   // calls CacheManager::get(), etc.
+  ```
+
+- **Calling `Cache::get('demo')` and resolving the repository from the container return the same object — the facade is only a convenience wrapper.**
+  ```php
+  Cache::put('demo', 'Laracasts', 60);
+
+  $viaFacade    = Cache::get('demo');
+  $viaContainer = app(Repository::class)->get('demo');
+  // $viaFacade === $viaContainer
+  ```
+
+- **Hook into the container's `resolving()` event to log or inspect every binding that gets resolved during a request.**
+  ```php
+  public function boot(): void
+  {
+      $this->app->resolving(function (mixed $object) {
+          if (! is_object($object)) {
+              return;
+          }
+          File::append(
+              storage_path('logs/resolving.log'),
+              now() . ' resolving ' . get_class($object) . PHP_EOL
+          );
+      });
+  }
+  ```
+
+- **Type-hint dependencies in a constructor and the container resolves them automatically — no manual `app()` lookup needed.**
+  ```php
+  class ResolveLogController
+  {
+      public function __construct(protected Repository $cache)
+      {
+          $this->cache->put('from-controller', 'value', 60);
+      }
+
+      public function __invoke(): string
+      {
+          return 'ok';
+      }
+  }
+  ```
+
+- **Static analysis tools (PHPStan, Psalm) and any PHP-aware IDE understand Laravel because its patterns are consistent and inspectable, not hidden.**
+  ```bash
+  vendor/bin/phpstan analyse
+  ```
+
+> **Takeaway:** Laravel's "magic" is deliberate PHP metaprogramming used to build clean, readable, maintainable APIs — not to hide what's happening.

@@ -154,3 +154,60 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel's "magic" is deliberate PHP metaprogramming used to build clean, readable, maintainable APIs — not to hide what's happening.
+
+## Episode 03 — Are Facades Just Global State?
+
+- **A facade is a static proxy to an object living in the service container, not global state.**
+  ```php
+  class Cache extends Facade
+  {
+      protected static function getFacadeAccessor(): string
+      {
+          return 'cache';
+      }
+  }
+  ```
+
+- **`getFacadeAccessor()` returns a container key; `__callStatic` resolves it and forwards the call to the real instance.**
+  ```php
+  // Cache::get('key') resolves 'cache' from the container, then calls ->get('key') on it
+  $instance = static::getFacadeRoot();
+  return $instance->{$method}(...$args);
+  ```
+
+- **The facade, `app()`, and constructor injection all return the same object — compare `spl_object_id()` to prove it.**
+  ```php
+  Route::get('/facade-trace', function (CacheManager $injected) {
+      return [
+          'facade'   => spl_object_id(Cache::getFacadeRoot()),
+          'instance' => spl_object_id(app('cache')),
+          'injected' => spl_object_id($injected),
+      ];
+  });
+  ```
+
+- **Facades are testable because you can swap the underlying container binding during a test.**
+  ```php
+  $fake = new FakeCacheRepository(new FakeCacheStore());
+  $this->app->instance('cache', $fake);
+  ```
+
+- **A fake cache store implements `Illuminate\Contracts\Cache\Store` (an interface, so use `implements`, not `extends`) and stores data in an in-memory array.**
+  ```php
+  class FakeCacheStore implements Store
+  {
+      protected array $data = [];
+
+      public function get($key) { return $this->data[$key] ?? null; }
+      public function put($key, $value, $minutes) { $this->data[$key] = $value; }
+      // ...remaining Store contract methods
+  }
+  ```
+
+- **Assert on both the HTTP response and the fake store's internal data to confirm the facade used your fake.**
+  ```php
+  $this->get('/facade-test')->assertOk()->assertSee('Hello World');
+  $this->assertSame('Hello World', $fake->getStore()->data['episode-3'] ?? null);
+  ```
+
+> **Takeaway:** Laravel's facades are syntax sugar over the service container — testable by design, not global state.

@@ -211,3 +211,46 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel's facades are syntax sugar over the service container — testable by design, not global state.
+
+## Episode 04 — Is Eloquent Actually Slow?
+
+- **Any ORM has overhead compared to raw SQL, but it's negligible — the real risk is the performance issues you can introduce by misusing the tool.**
+  ```php
+  Post::all();
+  ```
+
+- **The N+1 problem: fetch a list, then lazily access a relationship inside a loop, and you get one extra query per row.**
+  ```php
+  $posts = Post::all();           // 1 query
+
+  foreach ($posts as $post) {
+      echo $post->author->name;  // 1 query PER post → 100 extra queries
+  }
+  ```
+
+- **Eager load relations with `with()` to fetch them in one additional query instead of one per record.**
+  ```php
+  // Before: 101 queries  →  After: 2 queries
+  $posts = Post::with('author')->get();
+  ```
+
+- **Use `withCount()` to attach a relationship count via an efficient subquery — access it as the `posts_count` attribute, with no related models loaded.**
+  ```php
+  $authors = Author::withCount('posts')->get();
+
+  foreach ($authors as $author) {
+      echo $author->posts_count; // 10
+  }
+  ```
+
+- **Eloquent hides nothing — wrap code in `DB::enableQueryLog()` then dump `DB::getQueryLog()` to see every query, its bindings, and its timing.**
+  ```php
+  DB::enableQueryLog();
+
+  Post::with('author')->withCount('posts')->get();
+
+  dd(DB::getQueryLog());
+  // ['query' => 'select * from posts', 'bindings' => [], 'time' => 2.5, ...]
+  ```
+
+> **Takeaway:** Eloquent isn't slow — tools like `with()`, `withCount()`, and the query log let you write efficient, inspectable queries without dropping to raw SQL.

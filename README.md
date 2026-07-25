@@ -254,3 +254,75 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Eloquent isn't slow — tools like `with()`, `withCount()`, and the query log let you write efficient, inspectable queries without dropping to raw SQL.
+
+## Episode 05 — Can Laravel Scale?
+
+- **Scaling can mean vertical resources, horizontal servers, throughput, or latency, so define the bottleneck before choosing a solution.**
+  ```text
+  Vertical scaling: more CPU or RAM on one server
+  Horizontal scaling: more servers behind a load balancer
+  Throughput: requests processed per second
+  Latency: time required to complete one request
+  ```
+
+- **A synchronous request that fetches data, generates a PDF, and updates the database keeps a worker busy for the entire operation, reducing throughput.**
+  ```php
+  // The client waits for every expensive step.
+  $report = Report::create();
+  $data = ReportData::for($report);
+  $report->update(['filename' => Pdf::generate($data)]);
+
+  return $report;
+  ```
+
+- **Dispatch slow work to a queue when the client does not need it completed before the response.**
+  ```php
+  $report = Report::create();
+
+  GenerateReport::dispatch($report);
+
+  return response()->json(['report_id' => $report->id]);
+  ```
+
+- **Put the report's database and PDF work in the job's `handle()` method so a queue worker performs it outside the request.**
+  ```php
+  final class GenerateReport implements ShouldQueue
+  {
+      public function __construct(public Report $report) {}
+
+      public function handle(): void
+      {
+          $data = ReportData::for($this->report);
+
+          $this->report->update([
+              'filename' => Pdf::generate($data),
+          ]);
+      }
+  }
+  ```
+
+- **Run `php artisan optimize` during production deployment to cache configuration, events, routes, and views.**
+  ```bash
+  php artisan optimize
+  ```
+
+- **Use `Cache::remember()` for data that can tolerate a short delay, reducing repeated database work on read-heavy pages.**
+  ```php
+  $posts = Cache::remember('active-posts', 300, function () {
+      return Post::where('active', true)->latest()->get();
+  });
+  ```
+
+- **Use shared cache and session backends when scaling across servers, so a request can be handled by any application instance.**
+  ```env
+  CACHE_STORE=redis
+  SESSION_DRIVER=redis
+  ```
+
+- **Laravel supplies queues, caching, sessions, and optimization commands, but infrastructure still must provision servers, workers, and load balancing.**
+  ```text
+  Laravel application: queues, cache, sessions, optimized routes/config
+  Deployment: servers, queue workers, load balancing, shared services
+  ```
+
+> **Takeaway:** Laravel can scale; poor deployment and synchronous or uncached application design are the problems, not the framework.

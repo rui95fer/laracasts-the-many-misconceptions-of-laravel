@@ -475,3 +475,108 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel does not force messy architecture; Form Requests and actions give you built-in ways to keep controllers lean and reusable.
+
+## Episode 08 — Does Laravel Hide Plain PHP?
+
+- **Laravel applications can contain ordinary PHP classes with no framework base class, which keeps domain logic independent of Laravel.**
+  ```php
+  final class Money
+  {
+      public function __construct(
+          public readonly int $cents,
+          public readonly string $currency = 'USD',
+      ) {}
+
+      public function formatted(): string
+      {
+          return sprintf('%s %.2f', $this->currency, $this->cents / 100);
+      }
+  }
+  ```
+
+- **Store money in the currency's smallest unit and format it only when displaying it to avoid floating-point rounding problems.**
+  ```php
+  $price = new Money(2500);
+
+  $price->formatted(); // USD 25.00
+  ```
+
+- **Use typed domain objects as both inputs and outputs when a calculation should preserve meaning such as the amount and currency.**
+  ```php
+  final class BillingCalculator
+  {
+      public function yearly(Money $monthly): Money
+      {
+          return new Money($monthly->cents * 12, $monthly->currency);
+      }
+  }
+  ```
+
+- **Let Laravel resolve plain class dependencies at the application boundary while keeping the calculation itself framework-independent.**
+  ```php
+  Route::get('/billing', function (BillingCalculator $calculator): array {
+      $monthly = new Money(2500);
+      $yearly = $calculator->yearly($monthly);
+
+      return [
+          'monthly' => $monthly->formatted(),
+          'yearly' => $yearly->formatted(),
+      ];
+  });
+  ```
+
+- **Use a backed enum when a value has a fixed set of states and also needs a scalar value for storage or transport.**
+  ```php
+  enum PostStatus: string
+  {
+      case Draft = 'draft';
+      case Published = 'published';
+      case Archived = 'archived';
+  }
+  ```
+
+- **Validate enum input with `Rule::enum()` before converting the validated string into a typed enum instance.**
+  ```php
+  use Illuminate\Validation\Rule;
+
+  $validated = $request->validate([
+      'status' => ['required', Rule::enum(PostStatus::class)],
+  ]);
+
+  $status = PostStatus::from($validated['status']);
+  $isPublished = $status === PostStatus::Published;
+  ```
+
+- **PHP attributes let Laravel attach framework metadata to classes using a native language feature.**
+  ```php
+  use Database\Factories\PostFactory;
+  use Illuminate\Database\Eloquent\Model;
+  use Illuminate\Database\Eloquent\Attributes\UseFactory;
+
+  #[UseFactory(PostFactory::class)]
+  class Post extends Model
+  {
+  }
+  ```
+
+- **Closures are native PHP callables that Laravel can use directly as route handlers for small endpoints.**
+  ```php
+  Route::get('/health', function (): array {
+      return ['status' => 'ok'];
+  });
+  ```
+
+- **An invokable controller uses PHP's `__invoke()` method so Laravel can register the class itself as a route action.**
+  ```php
+  final class ResolveLogController
+  {
+      public function __invoke(): string
+      {
+          return 'ok';
+      }
+  }
+
+  Route::get('/resolve-log', ResolveLogController::class);
+  ```
+
+> **Takeaway:** Laravel does not hide PHP; it gives you a large, readable codebase where modern PHP features solve real application problems.

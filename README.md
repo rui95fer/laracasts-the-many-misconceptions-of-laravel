@@ -326,3 +326,152 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel can scale; poor deployment and synchronous or uncached application design are the problems, not the framework.
+
+## Episode 06 — Is the Service Container Too Much?
+
+- **Let the container resolve concrete constructor dependencies automatically so nested object graphs need no manual factory code.**
+  ```php
+  final class StripeGateway
+  {
+      public function __construct(
+          private FileLogger $logger,
+      ) {}
+  }
+
+  $gateway = app(StripeGateway::class);
+  ```
+
+- **Bind an interface to an implementation in `AppServiceProvider::register()` when consumers should depend on an abstraction.**
+  ```php
+  public function register(): void
+  {
+      $this->app->bind(Logger::class, FileLogger::class);
+  }
+  ```
+
+- **Type-hint the interface in a consumer so changing the implementation does not require changing the consumer.**
+  ```php
+  final class StripeGateway
+  {
+      public function __construct(
+          private Logger $logger,
+      ) {}
+  }
+  ```
+
+- **Register a singleton when every resolution should return the same object, such as an API client shared across an application.**
+  ```php
+  $this->app->singleton(ApiClient::class);
+
+  $first = app(ApiClient::class);
+  $second = app(ApiClient::class);
+
+  assert($first === $second);
+  ```
+
+- **Use contextual binding when different consumers need different implementations of the same interface.**
+  ```php
+  $this->app
+      ->when(StripeGateway::class)
+      ->needs(Logger::class)
+      ->give(FileLogger::class);
+
+  $this->app
+      ->when(PostController::class)
+      ->needs(Logger::class)
+      ->give(DatabaseLogger::class);
+  ```
+
+> **Takeaway:** The service container is not mandatory complexity — automatic resolution handles simple cases, while bindings, singletons, and contextual rules are available as the application grows.
+
+## Episode 07 — Does Laravel Encourage Messy Architecture?
+
+- **Controllers become hard to maintain when one method mixes validation, authorization, business rules, persistence, logging, and redirects.**
+  ```php
+  // Before: one method owns every step of publishing a post.
+  public function store(Request $request): RedirectResponse
+  {
+      $data = $request->validate([
+          'title' => ['required', 'string'],
+          'body' => ['required', 'string'],
+      ]);
+
+      $user = auth()->user();
+      // authorize, check title uniqueness, create, log, redirect
+  }
+  ```
+
+- **Use a Form Request to move input validation into a dedicated class that Laravel injects into the controller.**
+  ```php
+  final class PublishPostRequest extends FormRequest
+  {
+      public function authorize(): bool
+      {
+          return true;
+      }
+
+      public function rules(): array
+      {
+          return [
+              'title' => ['required', 'string'],
+              'body' => ['required', 'string'],
+          ];
+      }
+  }
+  ```
+
+- **Use an action or command for a business operation that has several rules but one clear purpose.**
+  ```php
+  final class PublishPost
+  {
+      public function handle(User $user, array $data): Post
+      {
+          if (! $user->is_author) {
+              throw ValidationException::withMessages([
+                  'author' => 'Only authors can publish posts.',
+              ]);
+          }
+
+          if ($user->posts()->where('title', $data['title'])->exists()) {
+              throw ValidationException::withMessages([
+                  'title' => 'You already used this title.',
+              ]);
+          }
+
+          $post = $user->posts()->create($data);
+
+          Log::info('Post published', ['post_id' => $post->id]);
+
+          return $post;
+      }
+  }
+  ```
+
+- **Keep actions independent of HTTP by returning models and throwing exceptions instead of returning redirects or responses.**
+  ```php
+  // The same action can run from a controller, queue, or console command.
+  $post = $publishPost->handle($user, $data);
+  ```
+
+- **A lean controller should validate, delegate the action, and format the HTTP response.**
+  ```php
+  public function store(
+      PublishPostRequest $request,
+      PublishPost $action,
+  ): RedirectResponse {
+      $post = $action->handle(
+          auth()->user(),
+          $request->validated(),
+      );
+
+      return redirect()->route('posts.show', $post);
+  }
+  ```
+
+- **Extracted Form Requests and actions are easier to test because each class has one focused responsibility.**
+  ```php
+  // The action can be tested without constructing an HTTP request or response.
+  $post = app(PublishPost::class)->handle($user, $data);
+  ```
+
+> **Takeaway:** Laravel does not force messy architecture; Form Requests and actions give you built-in ways to keep controllers lean and reusable.

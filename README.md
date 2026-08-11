@@ -580,3 +580,34 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel does not hide PHP; it gives you a large, readable codebase where modern PHP features solve real application problems.
+
+## Episode 09 — Can Laravel Work with Modern Frontends?
+
+- **Laravel is not limited to server-rendered Blade views; it also supports React, Vue, and Livewire frontends.**
+  ```text
+  Laravel frontend options: Blade, React, Vue, or Livewire
+  ```
+
+- **Choose a starter kit when creating an application to get a frontend setup that is ready to use.**
+  ```bash
+  laravel new modern-app
+  # Choose None, React, Vue, or Livewire when prompted.
+  ```
+
+- **The React starter kit includes ready-to-use React components under `resources/js/components`.**
+  ```tsx
+  // resources/js/components/Welcome.tsx
+  export default function Welcome() {
+      return <h1>Welcome to Laravel</h1>;
+  }
+  ```
+
+- **The Vue starter kit includes ready-to-use Vue components in the same frontend area, so you can start building without wiring everything yourself.**
+  ```vue
+  <!-- resources/js/components/Welcome.vue -->
+  <template>
+      <h1>Welcome to Laravel</h1>
+  </template>
+  ```
+
+> **Takeaway:** Laravel supports modern frontend choices through starter kits, so you can choose the tools you prefer and start building without leaving the framework.

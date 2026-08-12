@@ -611,3 +611,67 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel supports modern frontend choices through starter kits, so you can choose the tools you prefer and start building without leaving the framework.
+
+## Episode 10 — Is Laravel Secure by Default?
+
+- **Protect state-changing Blade forms with `@csrf` because Laravel validates a CSRF token for web requests such as POST, PUT, PATCH, and DELETE.**
+  ```blade
+  <form method="POST" action="/profile">
+      @csrf
+      <input name="display_name">
+  </form>
+  ```
+
+- **Use Blade's `{{ }}` syntax for user-controlled output because it HTML-escapes values and prevents injected JavaScript from executing.**
+  ```blade
+  <h1>Welcome, {{ $username }}</h1>
+  ```
+
+- **Use `{!! !!}` only for trusted, sanitized HTML because it intentionally disables Blade's escaping.**
+  ```blade
+  {!! $trustedHtml !!}
+  ```
+
+- **Hash passwords with `Hash::make()` before storing them and use `Hash::check()` when verifying a login attempt.**
+  ```php
+  $user->update([
+      'password' => Hash::make($request->password),
+  ]);
+
+  $passwordMatches = Hash::check($request->password, $user->password);
+  ```
+
+- **Rate-limit sensitive routes with a named limiter to slow repeated requests such as login attempts.**
+  ```php
+  RateLimiter::for('login', function (Request $request) {
+      return Limit::perMinute(5)->by($request->ip());
+  });
+
+  Route::post('/login', LoginController::class)
+      ->middleware('throttle:login');
+  ```
+
+- **Whitelist mass-assignable model attributes so unexpected request fields cannot change protected columns.**
+  ```php
+  use Illuminate\Database\Eloquent\Attributes\Fillable;
+
+  #[Fillable(['name', 'email'])]
+  class User extends Model
+  {
+  }
+  ```
+
+- **Prefer Eloquent or the query builder for user input because Laravel parameterizes the values for you.**
+  ```php
+  $users = User::where('email', $request->email)->get();
+  ```
+
+- **When raw SQL is necessary, use placeholders and bindings instead of interpolating request data into the query.**
+  ```php
+  $users = DB::select(
+      'SELECT * FROM users WHERE email = ?',
+      [$request->email],
+  );
+  ```
+
+> **Takeaway:** Laravel provides strong security defaults, but developers must avoid disabling or bypassing those protections.

@@ -675,3 +675,73 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel provides strong security defaults, but developers must avoid disabling or bypassing those protections.
+
+## Episode 11 — Are You Locked Into Laravel?
+
+- **Keep domain logic in plain PHP classes when it does not need framework services, so it can move to another framework or no framework at all.**
+  ```php
+  final class BillingCalculator
+  {
+      public function yearly(Money $monthly): Money
+      {
+          return new Money($monthly->cents * 12, $monthly->currency);
+      }
+  }
+  ```
+
+- **Depend on standard PSR interfaces when they cover the service you need, so your code is not tied to Laravel's implementation.**
+  ```php
+  use Psr\Log\LoggerInterface;
+
+  final class InvoiceService
+  {
+      public function __construct(
+          private LoggerInterface $logger,
+      ) {}
+  }
+  ```
+
+- **Define application-owned interfaces and bind their implementations in the container when you want to choose or replace infrastructure.**
+  ```php
+  // AppServiceProvider.php
+  $this->app->bind(Logger::class, FileLogger::class);
+  ```
+
+- **Type-hint your interface in application code so changing the concrete logger does not require changing its consumers.**
+  ```php
+  final class InvoiceService
+  {
+      public function __construct(
+          private Logger $logger,
+      ) {}
+  }
+  ```
+
+- **Eloquent models are a real form of framework coupling because they inherit persistence, relationships, scopes, and other Laravel-specific behavior.**
+  ```php
+  use Illuminate\Database\Eloquent\Model;
+
+  final class Invoice extends Model
+  {
+  }
+
+  $invoice->save();
+  ```
+
+- **Use a repository as a boundary around Eloquent when portability is a hard requirement, accepting the extra abstraction and code.**
+  ```php
+  interface InvoiceRepository
+  {
+      public function find(int $id): ?Invoice;
+  }
+
+  final class EloquentInvoiceRepository implements InvoiceRepository
+  {
+      public function find(int $id): ?Invoice
+      {
+          return Invoice::find($id);
+      }
+  }
+  ```
+
+> **Takeaway:** Laravel is not a trap; it lets you choose between immediate productivity and the future extraction cost of framework coupling.

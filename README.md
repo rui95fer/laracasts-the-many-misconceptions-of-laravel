@@ -745,3 +745,79 @@ Course notes — one episode per `##` heading, lessons paired with code.
   ```
 
 > **Takeaway:** Laravel is not a trap; it lets you choose between immediate productivity and the future extraction cost of framework coupling.
+
+## Episode 12 — Is Laravel Only for Beginners?
+
+- **Use Laravel Octane for high-throughput applications when bootstrapping the framework on every request becomes expensive.**
+  ```bash
+  composer require laravel/octane
+  php artisan octane:install
+  ```
+
+- **Use Horizon when Redis-backed queues need a dashboard for monitoring jobs, metrics, failures, and retries.**
+  ```bash
+  composer require laravel/horizon
+  php artisan horizon:install
+  php artisan horizon
+  ```
+
+- **Use Pennant to roll out features gradually by user or by percentage instead of enabling them for everyone at once.**
+  ```php
+  use App\Models\User;
+  use Illuminate\Support\Lottery;
+  use Laravel\Pennant\Feature;
+
+  Feature::define('new-api', fn (User $user) => Lottery::odds(1 / 4));
+
+  if (Feature::for($user)->active('new-api')) {
+      return $this->newApiResponse();
+  }
+  ```
+
+- **Use Laravel Reverb to broadcast server-side events when clients need live updates without polling.**
+  ```php
+  use Illuminate\Broadcasting\Channel;
+  use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+
+  final class OrderShipped implements ShouldBroadcast
+  {
+      public function __construct(public int $orderId) {}
+
+      public function broadcastOn(): array
+      {
+          return [new Channel('orders')];
+      }
+  }
+
+  event(new OrderShipped(123));
+  ```
+
+- **Use a custom Eloquent cast when the database stores a primitive but application code should work with a value object.**
+  ```php
+  use App\ValueObjects\Money;
+  use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
+  use Illuminate\Database\Eloquent\Model;
+
+  final class MoneyCast implements CastsAttributes
+  {
+      public function get(Model $model, string $key, mixed $value, array $attributes): Money
+      {
+          return new Money((int) $value);
+      }
+
+      public function set(Model $model, string $key, mixed $value, array $attributes): int
+      {
+          return $value instanceof Money ? $value->cents : (int) $value;
+      }
+  }
+
+  final class Invoice extends Model
+  {
+      protected function casts(): array
+      {
+          return ['total_cents' => MoneyCast::class];
+      }
+  }
+  ```
+
+> **Takeaway:** Laravel's smooth on-ramp does not make it beginner-only; its optional tools handle persistent workers, queue operations, gradual releases, real-time systems, and richer domain models.
